@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>05 DB・GAS | Web開発入門</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/atom-one-dark.min.css">
+<style>
+:root{--ink:#14171f;--muted:#394357;--acc:#1f3fa8;--acc-d:#18348a;--panel:rgba(255,255,255,.46);--panel-n:rgba(255,255,255,.64);--solid:rgba(255,255,255,.9);--line:rgba(20,23,31,.2);--th:rgba(60,70,150,.13);--ic:rgba(60,70,150,.13);--shadow:rgba(40,35,70,.2);--base:#d8d5dc;--o1:#c9aaa7;--o2:#a8b6d3;--o3:#d0c5a8;--o4:#aaa0c1;--grain:.2;--hl:.55;--thumb1:rgba(255,255,255,.7);--thumb2:rgba(255,255,255,.28);--btn1:#3a5acb;--btn2:#1f3fa8;color-scheme:light}
+[data-theme=dark]{--ink:#eef0f7;--muted:#bcc3d6;--acc:#b0c2ff;--acc-d:#cdd8ff;--panel:rgba(40,36,56,.42);--panel-n:rgba(30,27,44,.62);--solid:rgba(24,22,36,.92);--line:rgba(255,255,255,.22);--th:rgba(255,255,255,.1);--ic:rgba(160,180,255,.18);--shadow:rgba(0,0,0,.5);--base:#14121c;--o1:#4b343a;--o2:#27394f;--o3:#45392b;--o4:#3a3056;--grain:.3;--hl:.16;--thumb1:rgba(255,255,255,.3);--thumb2:rgba(255,255,255,.08);--btn1:#4a66d8;--btn2:#3550bd;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:104px}
+body{margin:0;min-height:100vh;color:var(--ink);font:400 16px/1.9 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;letter-spacing:.02em;background:var(--base);transition:background .4s,color .4s}
+/* 背景：彩度を抑えた色のにじみがゆっくり動く。屈折が見えるよう輪郭線も置く */
+.bg{position:fixed;inset:0;z-index:-1;overflow:hidden;background:var(--base);transition:background .4s}
+.orb{position:absolute;border-radius:50%;filter:blur(70px);opacity:.95;animation:drift 28s ease-in-out infinite alternate;will-change:transform}
+.o1{width:55vmax;height:55vmax;left:-12vmax;top:-10vmax;background:var(--o1)}
+.o2{width:50vmax;height:50vmax;right:-14vmax;top:5vmax;background:var(--o2);animation-duration:34s;animation-delay:-8s}
+.o3{width:45vmax;height:45vmax;left:20vmax;bottom:-18vmax;background:var(--o3);animation-duration:40s;animation-delay:-15s}
+.o4{width:35vmax;height:35vmax;right:10vmax;bottom:5vmax;background:var(--o4);animation-duration:31s;animation-delay:-4s}
+.ring{position:absolute;border-radius:50%;border:2px solid rgba(255,255,255,.3);animation:drift 50s ease-in-out infinite alternate}
+.r1{width:38vmax;height:38vmax;left:55%;top:18%}.r2{width:22vmax;height:22vmax;left:6%;top:58%;border-width:1px;animation-duration:42s}
+.grain{position:absolute;inset:0;opacity:var(--grain);background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .7 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+@keyframes drift{from{transform:translate(0,0) scale(1)}50%{transform:translate(6vmax,-4vmax) scale(1.12)}to{transform:translate(-5vmax,6vmax) scale(.94)}}
+/* Liquid Glass：高い透明度＋縁の反射。ハイライトと縁の色は --lx --ly --ang --hue をJSが更新して動かす */
+.glass{position:relative;background:var(--panel);-webkit-backdrop-filter:blur(28px) saturate(150%);backdrop-filter:blur(28px) saturate(150%);border-radius:28px;box-shadow:inset 0 1px 1px rgba(255,255,255,calc(var(--hl) + .25)),inset 0 -10px 26px -14px rgba(255,255,255,.22),0 12px 40px var(--shadow)}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(90% 70% at var(--lx,20%) var(--ly,0%),rgba(255,255,255,var(--hl)),transparent 60%)}
+.glass::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;padding:1.5px;background:conic-gradient(from var(--ang,0deg),rgba(255,255,255,.95),hsla(var(--hue,210),80%,85%,.25) 25%,rgba(255,255,255,.12) 45%,hsla(var(--hue2,350),85%,85%,.5) 70%,rgba(255,255,255,.95));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.glass>*{position:relative;z-index:1}
+.lens{-webkit-backdrop-filter:blur(14px) saturate(170%);backdrop-filter:blur(14px) saturate(170%)}
+.refract .lens{-webkit-backdrop-filter:blur(3px) url(#lens) saturate(170%);backdrop-filter:blur(3px) url(#lens) saturate(170%)}
+.glass.navglass{background:var(--panel-n);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%)}
+.refract .glass.navglass{-webkit-backdrop-filter:blur(8px) url(#lens) saturate(160%);backdrop-filter:blur(8px) url(#lens) saturate(160%)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass{background:var(--solid)}}
+@media(prefers-reduced-transparency:reduce){.glass,.refract .glass,.refract .lens{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}.glass::before{display:none}}
+@media(prefers-contrast:more){.glass,.refract .glass,.refract .lens{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none;border:2px solid var(--ink)}.glass::before,.glass::after{display:none}:root{--muted:var(--ink)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+:focus-visible{outline:3px solid var(--acc);outline-offset:3px;border-radius:8px}
+a{color:var(--acc-d);text-underline-offset:3px}
+/* 上部バー：滑るガラスのつまみ（現在地・テーマ切替） */
+.top{position:sticky;top:12px;z-index:30;display:flex;align-items:center;justify-content:flex-end;gap:10px;width:min(1360px,calc(100% - 32px));margin:12px auto 0}
+.themewrap{flex:none;border-radius:999px}
+.scroller{display:flex;position:relative;padding:6px;border-radius:999px;overflow-x:auto;scrollbar-width:none}.scroller::-webkit-scrollbar{display:none}
+.scroller a,.scroller button{position:relative;z-index:1;display:grid;place-items:center;flex:none;min-height:44px;padding:0 18px;border:0;border-radius:999px;background:none;color:var(--ink);font-weight:700;font-size:.9rem;line-height:1;font-family:inherit;text-decoration:none;cursor:pointer;white-space:nowrap}
+.scroller button{width:52px;padding:0}
+.scroller a:hover,.scroller button:hover{background:rgba(255,255,255,.14)}
+.thumb{position:absolute!important;z-index:0!important;top:6px;bottom:6px;left:0;width:0;border-radius:999px;background:linear-gradient(var(--thumb1),var(--thumb2));border:1px solid rgba(255,255,255,.65);box-shadow:inset 0 1px 1px rgba(255,255,255,.85),inset 0 -6px 12px rgba(255,255,255,.18),0 4px 14px var(--shadow);transition:translate .55s cubic-bezier(.3,1.45,.5,1),width .55s cubic-bezier(.3,1.45,.5,1);will-change:translate}
+.thumb.sq{animation:squish .55s ease}@keyframes squish{35%{scale:1.1 .84}}
+.layout{width:min(1360px,calc(100% - 32px));margin:0 auto 24px;display:grid;grid-template-columns:240px minmax(0,1fr);gap:18px;align-items:start}
+/* サイドバー目次 */
+.side{position:sticky;top:84px;border-radius:28px}
+.vnav{flex-direction:column;gap:2px;padding:8px;border-radius:28px;overflow:visible}
+.vnav a{place-items:center start;padding:0 18px}
+.vnav .thumb{top:0;bottom:auto;left:8px;right:8px;width:auto;height:0;transition:translate .55s cubic-bezier(.3,1.45,.5,1),height .55s cubic-bezier(.3,1.45,.5,1)}
+@media(max-width:900px){
+  .layout{grid-template-columns:minmax(0,1fr)}
+  .side{top:76px;z-index:25;border-radius:999px}
+  .vnav{flex-direction:row;gap:0;padding:6px;border-radius:999px;overflow-x:auto}
+  .vnav a{place-items:center;padding:0 14px}
+  .vnav .thumb{top:6px;bottom:6px;left:0;right:auto;width:0;height:auto;transition:translate .55s cubic-bezier(.3,1.45,.5,1),width .55s cubic-bezier(.3,1.45,.5,1)}
+}
+.hero{width:min(1360px,calc(100% - 32px));margin:20px auto;padding:44px clamp(22px,5vw,60px)}
+.eyebrow{font-size:.82rem;font-weight:700;letter-spacing:.2em;color:var(--acc-d)}
+.hero h1{margin:6px 0 8px;font-size:clamp(2.2rem,5.5vw,3.8rem);line-height:1.15;letter-spacing:-.01em}
+.hero p{margin:0;font-size:1.1rem;color:var(--muted);font-weight:500}
+.panel{padding:26px clamp(18px,3.5vw,40px) 30px;margin-bottom:18px}
+h2.t{margin:0 0 14px;padding-bottom:10px;font-size:1.55rem;line-height:1.4;border-bottom:2px solid var(--line)}
+h3{margin:30px 0 6px;font-size:1.2rem;color:var(--acc-d)}
+h4{margin:22px 0 4px;font-size:1.02rem}
+p{margin:8px 0 14px}
+code{font-family:Consolas,"Cascadia Code",monospace;font-size:.9em;padding:1px 6px;border-radius:6px;background:var(--ic);color:var(--acc-d)}
+pre{margin:14px 0;border-radius:16px;overflow-x:auto;border:1px solid rgba(255,255,255,.18);box-shadow:0 4px 14px rgba(10,10,30,.3)}
+pre code{display:block;padding:16px 18px;font-size:.88rem;line-height:1.75;background:#121623;color:#e8eefc}
+.lbl{display:inline-block;margin:10px 0 -6px 14px;padding:2px 12px;border-radius:10px 10px 0 0;background:#2a3350;color:#fff;font-size:.78rem;font-weight:700}
+.note{margin:16px 0;padding:12px 16px;border-radius:18px;background:var(--solid);border:1px solid var(--line);border-left:6px solid var(--acc)}
+.note b{color:var(--acc-d)}
+.warn{border-left-color:#b35900}.warn b{color:#b35900}[data-theme=dark] .warn b{color:#ffb46b}[data-theme=dark] .warn{border-left-color:#ffb46b}
+table{width:100%;border-collapse:collapse;margin:14px 0;background:var(--solid);border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
+th,td{padding:9px 14px;text-align:left;border-bottom:1px solid var(--line)}th{background:var(--th);color:var(--ink)}
+figure{margin:16px 0}figure img{max-width:100%;border-radius:16px;box-shadow:0 4px 16px rgba(10,10,30,.3)}figcaption{font-size:.86rem;color:var(--muted)}
+.ph{padding:26px;border-radius:16px;background:var(--solid);border:2px dashed var(--muted);color:var(--muted);text-align:center;font-weight:700}
+a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 24px;border-radius:999px;border:1px solid rgba(255,255,255,.5);background:linear-gradient(var(--btn1),var(--btn2));color:#fff;font-weight:700;text-decoration:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 6px 16px var(--shadow)}
+a.btn:hover{filter:brightness(1.1)}
+details.code{margin:14px 0}details.code summary{cursor:pointer;min-height:44px;line-height:44px;padding:0 18px;border-radius:999px;background:var(--ic);border:1px solid var(--line);font-weight:700;color:var(--acc-d)}
+.frame{margin:14px 0;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 4px 16px rgba(10,10,30,.3)}.frame iframe{display:block;width:100%;height:520px;border:0}
+.to-top{position:fixed;right:18px;bottom:18px;width:52px;height:52px;padding:0;border-radius:50%;border:0;color:var(--ink);font-size:1.3rem;font-weight:700;cursor:pointer;z-index:20}
+footer{text-align:center;padding:8px 12px 28px}footer span{display:inline-block;padding:8px 22px;border-radius:999px;background:var(--solid);font-weight:700}
+@media(max-width:600px){.scroller a{padding:0 14px}.scroller button{width:44px}.frame iframe{height:420px}}
+</style>
+<script>(function(){var c='auto';try{c=localStorage.getItem('theme')||'auto'}catch(e){}var d=c==='dark'||(c==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches),r=document.documentElement;r.dataset.theme=d?'dark':'light';r.dataset.choice=c;var b=(navigator.userAgentData&&navigator.userAgentData.brands||[]).map(function(x){return x.brand}).join();if(/Chromium/.test(b))r.classList.add('refract')})()</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><filter id="lens" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence id="turb" type="fractalNoise" baseFrequency="0.010 0.014" numOctaves="2" seed="3" result="n"/><feGaussianBlur in="n" stdDeviation="2" result="nb"/><feDisplacementMap in="SourceGraphic" in2="nb" scale="38" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
+<div class="bg" aria-hidden="true"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i><i class="orb o4"></i><i class="ring r1"></i><i class="ring r2"></i><div class="grain"></div></div>
+
+<header class="top">
+
+<div class="themewrap glass lens navglass"><div class="scroller" id="themes" role="radiogroup" aria-label="テーマ"><span class="thumb"></span>
+<button role="radio" data-t="light" aria-label="ライト" title="ライト"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+<button role="radio" data-t="dark" aria-label="ダーク" title="ダーク"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
+<button role="radio" data-t="auto" aria-label="端末の設定に合わせる" title="端末の設定に合わせる"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18h16M7 14a5 5 0 0 1 10 0M12 4v3M5.6 8.6l1.6 1.6M18.4 8.6l-1.6 1.6M8 21h8"/></svg></button>
+</div></div>
+</header>
+
+<section class="hero glass lens"><div class="eyebrow">WEB DEVELOPMENT / LESSON 05</div><h1>DB・GAS</h1></section>
+
+
+    <div class="layout">
+<aside class="side glass lens navglass">
+<nav class="scroller vnav" id="navs" aria-label="目次"><span class="thumb"></span>
+<a href="#db">DB</a><a href="#gas">GAS</a><a href="#basic">基本操作</a><a href="#booking">予約サイト</a><a href="#server">GAS側</a><a href="#client">HTML側</a><a href="#deploy">デプロイ</a><a href="#final">完成コード</a>
+</nav>
+</aside>
+<main>
+
+
+<section class="panel glass" id="db"><h2 class="t">データベース（DB）とは</h2>
+<table><thead><tr><th>顧客ID</th><th>名前</th><th>電話番号</th></tr></thead><tbody>
+<tr><td>00</td><td>山田 太郎</td><td>090-0000-0001</td></tr><tr><td>01</td><td>佐藤 花子</td><td>090-0000-0002</td></tr><tr><td>02</td><td>…</td><td>…</td></tr></tbody></table>
+<p>データの集まりのことで、エクセルのようにテーブル形式で管理されています。各データは<strong>カラム（項目）</strong>と<strong>レコード（行）</strong>で構成されます。現代では、データの管理にこのデータベースが使われています。</p>
+<p>今回は、スプレッドシートをDBに見立てて、<strong>サーバーレス</strong>（自分でサーバーを用意しなくてよい）の予約システムを作成してみましょう。</p></section>
+
+<section class="panel glass" id="gas"><h2 class="t">GAS（Google Apps Script）</h2>
+<p>Googleの機能を自動化したいときなどに用いる、ほぼJavaScriptの書き心地で記述できるクラウド開発プラットフォームです。Googleフォームに入力があったときに自動で処理したり、毎日カレンダーに記録された予定をメールで送信したりすることが可能になります。</p>
+<p>今回は、次のURLから新しいスプレッドシートを作成します。</p>
+<p><a class="btn" href="https://docs.google.com/spreadsheets/create?hl=ja" target="_blank" rel="noopener">スプレッドシートを新規作成</a></p>
+<p>「無題のスプレッドシート」のところを、「予約システム」という名前に変更します。</p>
+<figure><img src="./01.png" alt="スプレッドシートの名前を「予約システム」に変更する画面"><figcaption>01.png：スプレッドシートの名前変更</figcaption></figure>
+<p>次に、メニューの<strong>拡張機能</strong>をクリックして、<strong>Apps Script</strong>を押しましょう。</p>
+<figure><img src="./02.png" alt="拡張機能からApps Scriptを開く画面"><figcaption>02.png：Apps Scriptを開く</figcaption></figure>
+<p>開いたエディタでも、「無題のプロジェクト」のところを「予約システム」という名前に変更しましょう。最初は次のコードが書かれています。</p>
+<pre><code class="language-javascript">function myFunction() {
+  
+}</code></pre>
+<p>まずは、この関数内でスプレッドシートの基本操作を見ていきます。</p></section>
+
+<section class="panel glass" id="basic"><h2 class="t">スプレッドシートの基本操作</h2>
+<h3>0. 読み書きを可能にするおまじない</h3>
+<pre><code class="language-javascript">function myFunction() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet(); // ssという変数がスプレッドシートを操作できるようになる
+  const sheet = ss.getSheetByName('シート1'); // sheetという変数が、スプレッドシート内のシート1を操作できるようになる
+  
+}</code></pre>
+<div class="note"><b>実行のしかた：</b>エディタ上部の「実行」ボタンで、選択中の関数を実行できます。初回だけ、スプレッドシートへのアクセス許可を求められるので、画面の案内に従って承認してください。</div>
+<h3>1. デバッグ出力</h3>
+<pre><code class="language-javascript">function myFunction() {
+  Logger.log('Hello, World!');
+}</code></pre>
+<p><code>Logger.log()</code> は、JavaScriptの <code>console.log()</code> にあたる出力命令です。実行すると、画面下部の「実行ログ」に表示されます。</p>
+<h3>2. Create Read Update Delete</h3>
+<p>データベースの基本操作は、作成（Create）・読み取り（Read）・更新（Update）・削除（Delete）の4つです。頭文字をとって<strong>CRUD</strong>と呼ばれます。</p>
+<h4>Create：末尾に行を追加する</h4>
+<pre><code class="language-javascript">function create() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('シート1');
+  sheet.appendRow([1, "Suzuki", 1]); // 末尾に鈴木を加える
+}</code></pre>
+<h4>Read：i,j成分に書かれているセルの要素を返す</h4>
+<pre><code class="language-javascript">function read(i, j) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('シート1');
+
+  return sheet.getRange(i, j).getValue();
+}</code></pre>
+<p><code>sheetオブジェクト.getRange()</code> で、操作したいセルを指定できます。ほかの指定方法は次のとおりです。</p>
+<table><thead><tr><th>書き方</th><th>意味</th></tr></thead><tbody>
+<tr><td><code>getRange("セル番号")</code></td><td>"A1" のようにセル番号で指定</td></tr>
+<tr><td><code>getRange(行番号, 列番号)</code></td><td>1つのセルを指定</td></tr>
+<tr><td><code>getRange(行番号, 列番号, 行数)</code></td><td>指定位置から下に向かって行数ぶん</td></tr>
+<tr><td><code>getRange(行番号, 列番号, 行数, 列数)</code></td><td>指定位置から行数×列数の矩形領域</td></tr></tbody></table>
+<h4>Update：i,j成分をvalue変数に格納された値で埋める</h4>
+<pre><code class="language-javascript">function update(i, j, value) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('シート1');
+
+  sheet.getRange(i, j).setValue(value);
+}</code></pre>
+<h4>Delete：行番号 i を指定して、その行を削除する</h4>
+<pre><code class="language-javascript">function deleteData(i) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('シート1');
+
+  sheet.deleteRow(i);
+}</code></pre>
+<h4>Readのバリエーション</h4>
+<div class="lbl">シート全体を取得する</div>
+<pre><code class="language-javascript">function read() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('シート1');
+
+  return sheet.getDataRange().getValues();
+}</code></pre>
+<div class="lbl">指定した行を取得する</div>
+<pre><code class="language-javascript">function read(i) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('シート1');
+
+  return sheet.getRange(i, 1, 1, sheet.getLastColumn()).getValues()[0];
+}</code></pre>
+<p>JavaScriptにはPythonのように、引数の個数によって関数のふるまいを変える<strong>関数オーバーロード</strong>がありません（同じ名前の関数を複数書くと、最後に宣言した関数だけが有効になります）。そこで、<code>arguments.length</code>（渡された引数の個数）を調べて、引数の個数によって挙動が変わる仕様にします。</p>
+<pre><code class="language-javascript">// read();     // 全データ
+// read(2);    // 2行目
+// read(2, 3); // 2行目3列目
+function read(i, j) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('シート1');
+
+  if (arguments.length === 0) {
+    return sheet.getDataRange().getValues();
+  }
+
+  if (arguments.length === 1) {
+    return sheet.getRange(i, 1, 1, sheet.getLastColumn()).getValues()[0];
+  }
+
+  if (arguments.length === 2) {
+    return sheet.getRange(i, j).getValue();
+  }
+}</code></pre>
+</section>
+
+<section class="panel glass" id="booking"><h2 class="t">予約サイトを作る</h2>
+<p>予約サイトの完成イメージはこんな感じです。</p>
+<figure><img src="./booking.png" alt="部屋番号と予約状況が縦に並び、各行に変更ボタンがある予約サイトの完成イメージ"><figcaption>booking.png：完成イメージ</figcaption></figure>
+<h3>スプレッドシートの仕様</h3>
+<ul><li>A列：部屋番号（100〜110）</li><li>B列：予約可能か（可能なら1、だめなら0）</li><li>1行目：見出し、2〜12行目：部屋のデータ</li></ul>
+<table><thead><tr><th></th><th>A</th><th>B</th></tr></thead><tbody>
+<tr><th>1</th><td>部屋番号</td><td>予約可能</td></tr><tr><th>2</th><td>100</td><td>1</td></tr><tr><th>3</th><td>101</td><td>1</td></tr><tr><th>…</th><td>…</td><td>…</td></tr><tr><th>12</th><td>110</td><td>1</td></tr></tbody></table>
+<div class="note"><b>準備：</b>「シート1」に、上の表のとおり入力しておきましょう（先ほど <code>create()</code> で追加した行は消しておきます）。シート名が「シート1」でないとコードが動きません。</div>
+<h3>サイトの仕様</h3>
+<ul><li>縦に部屋番号を書き、ボタンを設置します。押すと 1→0、0→1 に切り替わります。</li><li>リセットボタンを設置します。押すとパスワードの入力を要求し、合っていたら全部屋を予約可能にします。</li></ul></section>
+
+<section class="panel glass" id="server"><h2 class="t">GAS側の実装</h2>
+<h3>doGet：データを返す</h3>
+<p>HTTPリクエストにはGETリクエストとPOSTリクエストの二つがあり、ブラウザからのリクエストに応じて <code>doGet()</code> と <code>doPost()</code> が自動で呼ばれます。ブラウザからGETリクエスト（データが欲しい！）が飛んできたときには、<code>doGet()</code> が自動実行されます。</p>
+<div class="note"><b>補足：</b><code>doGet(e)</code> のように引数を受け取ると、<code>e</code>（イベントオブジェクト＝リクエスト情報が入ったオブジェクト）が使えます。GETリクエストの場合はURLのパラメータが入り、例えば <code>https://example.com/exec?name=Suzuki</code> では <code>e.parameter.name</code> が <code>"Suzuki"</code> になります。</div>
+<pre><code class="language-javascript">function doGet(e) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("シート1");
+
+  // スプレッドシートの仕様は以下の通り
+  // - A列：部屋番号
+  // - B列：予約可能かどうか
+  // - 1行目：見出し
+  // - 2〜12行目：部屋のデータ
+  // よって、(2,1)から(12,2)の矩形領域を取得すればよく、これにあたるのがA2:B12
+  const data = sheet.getRange("A2:B12").getValues();
+
+  return ContentService.createTextOutput(JSON.stringify(data)); // JSON形式の文字列にしてHTTPレスポンスを返す
+}</code></pre>
+<p>HTML側では、次のように取得します（<code>API_URL</code> については後述します）。</p>
+<pre><code class="language-javascript">const response = await fetch(API_URL);
+const rooms = await response.json();</code></pre>
+<h3>updateRoom：部屋の状態を書き換える</h3>
+<p>HTMLからデータを受け取って部屋状況を更新したい場合、まずはGASがJSONを読み取って、変更を加えるようにします。最初に、部屋の番号と0, 1を受け取って、スプレッドシートに反映する関数を実装します。</p>
+<pre><code class="language-javascript">function updateRoom(roomNumber, available) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("シート1");
+
+  const room_row = sheet.getRange(2, 1, 11).getValues();
+  let index = -1;
+  for (let i = 0; i &lt; 11; i++) {
+    if (room_row[i][0] == roomNumber) {
+      index = i;
+      break;
+    }
+  }
+  if (index == -1){
+    return 'error';
+  }
+  else {
+    sheet.getRange(index + 2, 2).setValue(available);
+    return 'register';
+  }
+}</code></pre>
+<p>部屋番号が見つかれば書き込んで <code>'register'</code>、見つからなければ <code>'error'</code> を返します。</p>
+<h3>reset：全部屋を予約可能に戻す</h3>
+<p>B列のAvailableを全部リセットする関数を記述します。</p>
+<pre><code class="language-javascript">function reset() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("シート1");
+
+  sheet.getRange("B2:B12").setValue(1);
+  return "register";
+}</code></pre>
+<h3>doPost：データを受け取る</h3>
+<p>次に、HTMLから送られてきたJSONを受け取り、オブジェクトに変換して処理を振り分ける <code>doPost</code> を記述します。<code>action</code> で「更新」か「リセット」かを区別します。送られてくるJSONは次のような形です。</p>
+<pre><code class="language-json">{ "action": "update", "roomNumber": 100, "available": 0 }
+{ "action": "reset", "password": "1234" }</code></pre>
+<pre><code class="language-javascript">function doPost(e) {
+  const data = JSON.parse(e.postData.contents);
+
+  if (data.action == "reset") {
+    if (data.password != "1234") {
+      return ContentService.createTextOutput("error");
+    }
+
+    return ContentService.createTextOutput(reset());
+  }
+
+  if (data.action == "update") {
+    const result = updateRoom(data.roomNumber, data.available);
+    return ContentService.createTextOutput(result);
+  }
+
+  return ContentService.createTextOutput("error");
+}</code></pre>
+<p><code>e.postData.contents</code> にPOSTで送られた本文（JSON文字列）が入っています。処理に成功したかどうかを、文字列で返しています。</p>
+<div class="note warn"><b>セキュリティ上の注意：</b>ここではパスワードをコードに直接書いていますが、実際のサービスでは「スクリプトプロパティ」などに保存しましょう。このパスワードをHTML側で確認すると、ブラウザの開発者ツールで簡単に見られてしまうため、必ずGAS（サーバー）側で行うようにしましょう。</div></section>
+
+<section class="panel glass" id="client"><h2 class="t">HTML・JavaScript側</h2>
+<p>では次にHTMLとJavaScriptを書いていきます。HTMLの全体像は以下です。</p>
+<pre><code class="language-html">&lt;!DOCTYPE html&gt;
+&lt;html lang="ja"&gt;
+&lt;head&gt;
+  &lt;meta charset="UTF-8"&gt;
+  &lt;title&gt;部屋予約状況&lt;/title&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;h1&gt;部屋予約状況&lt;/h1&gt;
+
+  &lt;ul id="room-list"&gt;
+    &lt;!-- JavaScriptで部屋の情報を追加する --&gt;
+  &lt;/ul&gt;
+
+  &lt;h2&gt;リセット&lt;/h2&gt;
+  &lt;input type="password" id="password" placeholder="パスワード"&gt;
+  &lt;button id="reset-button" onclick="resetRooms()"&gt;リセット&lt;/button&gt;
+
+  &lt;script&gt;
+    // ここにJavaScriptを記述する
+  &lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+<p>JavaScriptでは、リストの生成と、部屋のボタンを押すと予約状態を更新する役割を担います。</p>
+<h3>予約状況を取得して表示する</h3>
+<pre><code class="language-javascript">const API_URL = "GASのWebアプリURL";
+
+// 予約状況を取得して表示
+async function load() {
+  const response = await fetch(API_URL); // awaitなので、GASのdoGetが呼ばれ、HTTPレスポンス(以下のような形式)のデータが返される
+  // HTTP/1.1 200 OK
+  // Content-Type: application/json
+
+  // [[100,1],[101,0],[102,1]]
+  const rooms = await response.json(); // JSONがJavaScriptの配列に変換される。
+  // [[100,1],[101,0],[102,1]]
+
+  const list = document.getElementById("room-list");
+  list.innerHTML = "";
+
+  for (const room of rooms) {
+    const roomNumber = room[0];
+    const available = room[1];
+
+    const li = document.createElement("li"); // HTMLのliにあたる、列のデータ
+    li.textContent = `部屋 ${roomNumber}：${available ? "予約可能" : "予約不可"} `;
+
+    const button = document.createElement("button");
+    button.textContent = "変更";
+    button.onclick = () =&gt; updateRoom(roomNumber, available); // そのボタンをクリックすると、updateRoom関数が呼ばれる
+
+    li.appendChild(button); // 部屋の名前、予約可能か、ボタンのオブジェクトが順に入ったリスト
+    list.appendChild(li);   // HTML上のリストに追加される
+  }
+}</code></pre>
+<p><code>available ? "予約可能" : "予約不可"</code> は、<code>available</code> が <code>1</code> なら真、<code>0</code> なら偽として扱われることを利用した<strong>三項演算子</strong>です。</p>
+<h3>予約状態を更新する</h3>
+<pre><code class="language-javascript">// 予約状態を更新
+async function updateRoom(roomNumber, available) {
+  const response = await fetch(API_URL, {
+    method: "POST",
+    body: JSON.stringify({
+      action: "update",
+      roomNumber: roomNumber,
+      available: available == 1 ? 0 : 1 // ON/OFFを切り替えられる
+    })
+  });
+
+  const result = await response.text(); // 更新できたかを受け取る。出来たらregister, 出来なければerrorが文字列として返る
+
+  if (result == "register") {
+    load();
+  } else {
+    alert("更新に失敗しました。");
+  }
+}</code></pre>
+<h3>リセットボタン</h3>
+<pre><code class="language-javascript">// 予約状況をリセット
+async function resetRooms() {
+  const password = document.getElementById("password").value;
+
+  const response = await fetch(API_URL, {
+    method: "POST",
+    body: JSON.stringify({
+      action: "reset",
+      password: password
+    })
+  });
+
+  const result = await response.text();
+
+  if (result == "register") {
+    alert("リセットしました。");
+    document.getElementById("password").value = "";
+    load();
+  } else {
+    alert("パスワードが違います。");
+  }
+}
+
+load(); // 初期化</code></pre>
+<p>最後の <code>load()</code> で、ページを開いたときに予約状況を表示します。</p></section>
+
+<section class="panel glass" id="deploy"><h2 class="t">デプロイとAPI_URLの設定</h2>
+<p>最後に、<code>API_URL</code> の設定方法です。GAS側のデプロイの画面から、次のように設定します。</p>
+<ol><li>Apps Script右上の<strong>「デプロイ」→「新しいデプロイ」</strong>を選択する。
+<figure><img src="./11.png" alt="拡張機能からApps Scriptを開く画面"><figcaption>02.png：Apps Scriptを開く</figcaption></figure>
+</li><li>種類の選択は<strong>「ウェブアプリ」</strong>にする。
+<figure><img src="./12.png" alt="拡張機能からApps Scriptを開く画面"><figcaption>02.png：Apps Scriptを開く</figcaption></figure>
+</li><li>次のユーザーとして実行：<strong>「自分」</strong></li>
+<figure><img src="./13.png" alt="拡張機能からApps Scriptを開く画面"><figcaption>02.png：Apps Scriptを開く</figcaption></figure>
+<li>アクセスできるユーザー：<strong>「全員」</strong></li>
+<figure><img src="./14.png" alt="拡張機能からApps Scriptを開く画面"><figcaption>02.png：Apps Scriptを開く</figcaption></figure>
+<li>「デプロイ」を押し、表示された<strong>ウェブアプリのURL</strong>をコピーして、HTMLの <code>API_URL</code> に貼り付ける。</li>
+<figure><img src="./15.png" alt="拡張機能からApps Scriptを開く画面"><figcaption>02.png：Apps Scriptを開く</figcaption></figure>
+</ol>
+<div class="note warn"><b>注意：</b>GASのコードを書き換えたあとは、「デプロイ」→「デプロイを管理」から<strong>新しいバージョン</strong>として更新しないと、公開されているWebアプリには反映されません。また「アクセスできるユーザー：全員」にすると、URLを知っている人は誰でもアクセスできます。公開してよい内容かを確認しましょう。</div>
+<p>では、最後に作成したHTMLファイルをクリックして、いろいろ実験してみましょう。また、きちんとスプレッドシートにも反映されることを確認してみましょう。</p></section>
+
+<section class="panel glass" id="final"><h2 class="t">今日の完成コード</h2>
+<p>最後に、今日のGASとHTMLのコードを載せておきます。</p>
+<details class="code" open><summary>GAS（コード.gs）</summary>
+<pre><code class="language-javascript">function myFunction() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet(); // ssという変数がスプレッドシートを操作できるようになる
+  const sheet = ss.getSheetByName('シート1'); // sheetという変数が、スプレッドシート内のシート1を操作できるようになる
+  
+
+}
+
+
+function create() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('シート1');
+  sheet.appendRow([1, "Suzuki", 1]);
+}
+
+
+function read(i, j) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('シート1');
+
+  if (arguments.length === 0) {
+    return sheet.getDataRange().getValues();
+  }
+
+  if (arguments.length === 1) {
+    return sheet.getRange(i, 1, 1, sheet.getLastColumn()).getValues()[0];
+  }
+
+  if (arguments.length === 2) {
+    return sheet.getRange(i, j).getValue();
+  }
+}
+
+
+
+function update(i, j, value) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('シート1');
+
+  sheet.getRange(i, j).setValue(value);
+}
+
+function deleteData(i) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('シート1');
+
+  sheet.deleteRow(i);
+}
+
+function doGet() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("シート1");
+
+  //スプレッドシートの仕様は以下の通り
+  //- A列：部屋番号
+  //- B列：予約可能かどうか
+  //- 1行目：見出し
+  //- 2〜12行目：部屋のデータ
+  //よって、(2,1)から(12,2)の矩形領域を取得すればよく、これにあたるのがA2:B12
+  const data = sheet.getRange("A2:B12").getValues();
+
+return ContentService.createTextOutput(JSON.stringify(data));//JSONファイルに変換してHTTPレスポンスを返す
+}
+
+
+function updateRoom(roomNumber, available) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("シート1");
+
+  const room_row = sheet.getRange(2, 1, 11).getValues();
+  let index = -1;
+  for (let i = 0; i &lt; 11; i++) {
+    if (room_row[i][0] == roomNumber) {
+      index = i;
+      break;
+    }
+  }
+  if (index == -1){
+    return 'error';
+  }
+  else {
+    sheet.getRange(index + 2, 2).setValue(available);
+    return 'register';
+  }
+}
+
+
+function doPost(e) {
+  const data = JSON.parse(e.postData.contents);
+
+  if (data.action == "reset") {
+    if (data.password != "1234") {
+      return ContentService.createTextOutput("error");
+    }
+
+    return ContentService.createTextOutput(reset());
+  }
+
+  if (data.action == "update") {
+    const result = updateRoom(data.roomNumber, data.available);
+    return ContentService.createTextOutput(result);
+  }
+
+  return ContentService.createTextOutput("error");
+}
+
+
+function reset() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName("シート1");
+
+  sheet.getRange("B2:B12").setValue(1);
+  return "register";
+}</code></pre></details>
+<details class="code" open><summary>HTML（index.html）</summary>
+<pre><code class="language-html">&lt;!DOCTYPE html&gt;
+&lt;html lang="ja"&gt;
+&lt;head&gt;
+  &lt;meta charset="UTF-8"&gt;
+  &lt;title&gt;部屋予約状況&lt;/title&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;h1&gt;部屋予約状況&lt;/h1&gt;
+
+  &lt;ul id="room-list"&gt;
+    &lt;!-- JavaScriptで部屋の情報を追加する --&gt;
+  &lt;/ul&gt;
+
+  &lt;h2&gt;リセット&lt;/h2&gt;
+  &lt;input type="password" id="password" placeholder="パスワード"&gt;
+  &lt;button id="reset-button" onclick="resetRooms()"&gt;リセット&lt;/button&gt;
+
+  &lt;script&gt;
+const API_URL = "各々のURLで置き換え";
+
+
+// 予約状況を取得して表示
+async function load() {
+  const response = await fetch(API_URL);// awaitなので、GASのdoGetが呼ばれ、HTTPレスポンス(以下のような形式)のデータが返される
+//HTTP/1.1 200 OK
+//Content-Type: application/json
+
+//[[100,1],[101,0],[102,1]]
+  const rooms = await response.json();// JSONファイルへ変換される。
+//[[100,1],[101,0],[102,1]]
+
+  const list = document.getElementById("room-list");
+  list.innerHTML = "";
+
+  for (const room of rooms) {
+    const roomNumber = room[0];
+    const available = room[1];
+
+    const li = document.createElement("li");// HTMLのliにあたる、列のデータ
+    li.textContent = `部屋 ${roomNumber}：${available ? "予約可能" : "予約不可"} `;
+
+    const button = document.createElement("button");
+    button.textContent = "変更";
+    button.onclick = () =&gt; updateRoom(roomNumber, available);// そのボタンをクリックすると、updateRoom関数が呼ばれる
+
+    li.appendChild(button);// 部屋の名前、予約可能か、ボタンのオブジェクトが順に入ったリスト
+    list.appendChild(li);// HTML形式に変換される
+  }
+}
+
+
+
+// 予約状態を更新
+async function updateRoom(roomNumber, available) {
+  const response = await fetch(API_URL, {
+    method: "POST",
+    body: JSON.stringify({
+      action: "update",
+      roomNumber: roomNumber,
+      available: available == 1 ? 0 : 1 // ON/OFFを切り替えられる
+    })
+  });
+
+  const result = await response.text();// 更新できたかを受け取る。出来たらregister, 出来なければerrorが文字列として返る
+
+  if (result == "register") {
+    load();
+  } else {
+    alert("更新に失敗しました。");
+  }
+}
+
+
+// 予約状況をリセット
+async function resetRooms() {
+  const password = document.getElementById("password").value;
+
+  const response = await fetch(API_URL, {
+    method: "POST",
+    body: JSON.stringify({
+      action: "reset",
+      password: password
+    })
+  });
+
+  const result = await response.text();
+
+  if (result == "register") {
+    alert("リセットしました。");
+    document.getElementById("password").value = "";
+    load();
+  } else {
+    alert("パスワードが違います。");
+  }
+}
+
+
+load();// 初期化
+
+  &lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre></details>
+<h3>CSSで色や動きをつけたサイト</h3>
+<p>最後に、CSSで色や動きをつけたサイトを貼っておきます。</p>
+<p><a class="btn" href="https://takikoboworkshopgithub.github.io/WebDevIntro/05/src/index.html" target="_blank" rel="noopener">完成版サイトを別タブで開く</a></p>
+<div class="frame"><iframe src="https://takikoboworkshopgithub.github.io/WebDevIntro/05/src/index.html" title="CSSで装飾した予約サイト" loading="lazy"></iframe></div>
+</section>
+</main></div>
+
+<footer><span>Enjoy Learning Web Development!</span></footer>
+<button class="to-top glass lens" aria-label="ページの先頭へ戻る" onclick="scrollTo({top:0,behavior:'smooth'})">↑</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js"></script>
+<script>
+hljs.highlightAll();
+document.querySelectorAll('figure img').forEach(i=>{const f=()=>{const d=document.createElement('div');d.className='ph';d.textContent='画像：'+i.getAttribute('src');i.replaceWith(d)};i.addEventListener('error',f);if(i.complete&&!i.naturalWidth)f()});
+const root=document.documentElement;
+
+/* 滑るガラスのつまみ（移動の瞬間に少しつぶれて、液体のように戻る） */
+function place(sc,el,anim){
+  const t=sc.querySelector('.thumb');if(!el||!t)return;
+  const vertical=sc.classList.contains('vnav')&&matchMedia('(min-width:901px)').matches;
+  if(vertical){
+    t.style.width='';t.style.height=el.offsetHeight+'px';t.style.translate='0 '+el.offsetTop+'px';
+  }else{
+    t.style.height='';t.style.width=el.offsetWidth+'px';t.style.translate=el.offsetLeft+'px 0';
+  }
+  if(anim){t.classList.remove('sq');void t.offsetWidth;t.classList.add('sq')}
+}
+const navs=document.getElementById('navs'),links=[...navs.querySelectorAll('a')];
+let cur=links[0];
+function setActive(a,anim){cur=a;links.forEach(x=>{x.classList.toggle('on',x===a);x===a?x.setAttribute('aria-current','true'):x.removeAttribute('aria-current')});place(navs,a,anim);if(navs.scrollWidth>navs.clientWidth)navs.scrollTo({left:a.offsetLeft-(navs.clientWidth-a.offsetWidth)/2,behavior:'smooth'})}
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const a=links.find(x=>x.hash==='#'+e.target.id);if(a&&a!==cur)setActive(a,true)}}),{rootMargin:'-120px 0px -60% 0px'});
+document.querySelectorAll('section.panel').forEach(s=>io.observe(s));
+
+/* テーマ：ライト / ダーク / 端末の設定に合わせる */
+const themes=document.getElementById('themes'),tbtn=[...themes.querySelectorAll('button')],mq=matchMedia('(prefers-color-scheme:dark)');
+function applyTheme(c,anim){root.dataset.choice=c;root.dataset.theme=(c==='dark'||(c==='auto'&&mq.matches))?'dark':'light';tbtn.forEach(b=>b.setAttribute('aria-checked',String(b.dataset.t===c)));place(themes,tbtn.find(b=>b.dataset.t===c),anim)}
+tbtn.forEach(b=>b.addEventListener('click',()=>{applyTheme(b.dataset.t,true);try{localStorage.setItem('theme',b.dataset.t)}catch(e){}}));
+mq.addEventListener('change',()=>{if(root.dataset.choice==='auto')applyTheme('auto',false)});
+function layout(){applyTheme(root.dataset.choice||'auto',false);place(navs,cur,false)}
+addEventListener('load',layout);addEventListener('resize',layout);layout();setActive(links[0],false);
+
+/* 光：ポインタ・端末の傾き・時間でハイライトと縁の色を動かす */
+const reduce=matchMedia('(prefers-reduced-motion:reduce)');
+let tx=25,ty=5,cx=25,cy=5,px=-1,py=-1,lastIn=-1e9,asked=false;
+addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;tx=e.clientX/innerWidth*100;ty=e.clientY/innerHeight*100;lastIn=performance.now()},{passive:true});
+addEventListener('deviceorientation',e=>{if(e.gamma==null)return;tx=Math.min(100,Math.max(0,50+e.gamma*1.4));ty=Math.min(100,Math.max(0,50+(e.beta-45)*1.4));lastIn=performance.now()});
+addEventListener('pointerdown',()=>{if(asked)return;asked=true;if(window.DeviceOrientationEvent&&typeof DeviceOrientationEvent.requestPermission==='function')DeviceOrientationEvent.requestPermission().catch(()=>{})},{once:true});
+const turb=document.getElementById('turb'),refract=root.classList.contains('refract');
+let last=0,lastT=0;
+function frame(t){requestAnimationFrame(frame);if(document.hidden||t-last<33)return;last=t;
+ if(!reduce.matches&&t-lastIn>4000){tx=50+34*Math.cos(t/7000);ty=30+22*Math.sin(t/5300)}
+ cx+=(tx-cx)*.12;cy+=(ty-cy)*.12;
+ if(Math.abs(cx-px)+Math.abs(cy-py)>.05){px=cx;py=cy;
+  const s=root.style;s.setProperty('--lx',cx.toFixed(1)+'%');s.setProperty('--ly',cy.toFixed(1)+'%');
+  s.setProperty('--ang',(Math.atan2(cy-50,cx-50)*180/Math.PI+90).toFixed(0)+'deg');
+  s.setProperty('--hue',(200+cx*.8).toFixed(0));s.setProperty('--hue2',(330+cy*.8).toFixed(0))}
+ if(refract&&turb&&!reduce.matches&&t-lastT>80){lastT=t;const k=.010+.003*Math.sin(t/3500);turb.setAttribute('baseFrequency',k.toFixed(4)+' '+(k*1.4).toFixed(4))}
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
